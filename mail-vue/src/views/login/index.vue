@@ -13,42 +13,22 @@
         <span class="form-title">{{ settingStore.settings.title }}</span>
         <span class="form-desc" v-if="show === 'login'">{{ $t('loginTitle') }}</span>
         <span class="form-desc" v-else>{{ $t('regTitle') }}</span>
-        <div v-show="show === 'login'">
-          <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="form.email"
-                    type="text" :placeholder="$t('emailAccount')" autocomplete="off">
-            <template #append v-if="!hideLoginDomain">
-              <div @click.stop="openSelect">
-                <el-select
-                    v-if="show === 'login'"
-                    ref="mySelect"
-                    v-model="suffix"
-                    :placeholder="$t('select')"
-                    class="select"
-                >
-                  <el-option
-                      v-for="item in domainList"
-                      :key="item"
-                      :label="item"
-                      :value="item"
-                  />
-                </el-select>
-                <div style="color: var(--el-text-color-primary)">
-                  <span>{{ suffix }}</span>
-                  <Icon class="setting-icon" icon="mingcute:down-small-fill" width="20" height="20"/>
-                </div>
-              </div>
-            </template>
-          </el-input>
-          <el-input v-model="form.password" :placeholder="$t('password')" type="password" autocomplete="off">
-          </el-input>
-          <el-button class="btn" type="primary" @click="submit" :loading="loginLoading"
-          >{{ $t('loginBtn') }}
+        <form v-if="show === 'login'" autocomplete="on" novalidate @submit.prevent="submit">
+          <el-input id="login-email" name="username" v-model="form.email"
+                    type="email" inputmode="email" autocomplete="username"
+                    autocapitalize="none" :spellcheck="false" :placeholder="$t('fullEmailAccount')"
+                    :aria-label="$t('fullEmailAccount')"/>
+          <el-input id="login-password" name="password" v-model="form.password"
+                    :placeholder="$t('password')" :aria-label="$t('password')"
+                    type="password" autocomplete="current-password"/>
+          <el-button class="btn" type="primary" native-type="submit" :loading="loginLoading">
+            {{ $t('loginBtn') }}
           </el-button>
           <el-button class="btn" v-if="settingStore.settings.linuxdoSwitch"  style="margin-top: 10px"  @click="linuxDoLogin">
             <el-avatar src="/image/linuxdo.webp" :size="18" style="margin-right: 10px" />LinuxDo
           </el-button>
-        </div>
-        <div v-show="show !== 'login'">
+        </form>
+        <div v-else>
           <el-input :class="!hideLoginDomain ? 'email-input' : ''" v-model="registerForm.email" type="text" :placeholder="$t('emailAccount')"
                     autocomplete="off">
             <template #append v-if="!hideLoginDomain">
@@ -358,7 +338,11 @@ function bind() {
   })
 }
 
-const submit = () => {
+const submit = (event) => {
+  if (loginLoading.value) return;
+  const credentials = new FormData(event.currentTarget);
+  form.email = String(credentials.get('username') || '').trim();
+  form.password = String(credentials.get('password') || '');
 
   if (!form.email) {
     ElMessage({
@@ -369,7 +353,7 @@ const submit = () => {
     return
   }
 
-  let email = getFullEmail(form.email);
+  const email = form.email;
 
   if (!isEmail(email)) {
     ElMessage({

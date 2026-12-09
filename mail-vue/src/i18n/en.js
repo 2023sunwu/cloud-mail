@@ -15,6 +15,7 @@ const en = {
     noMoreData: 'No more data',
     noMessagesFound: 'No messages found',
     addAccount: 'Add Email Address',
+    fullEmailAccount: 'Full email address',
     emailAccount: 'Email',
     account: 'Address',
     userAccount: 'User Email Address',

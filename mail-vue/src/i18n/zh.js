@@ -15,6 +15,7 @@ const zh = {
     noMoreData: '没有更多数据了',
     noMessagesFound: '没有任何邮件',
     addAccount: '添加邮箱',
+    fullEmailAccount: '完整邮箱地址',
     emailAccount: '邮箱',
     account: '邮箱',
     userAccount: '用户邮箱',
