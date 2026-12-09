@@ -13,14 +13,20 @@
         <span class="form-title">{{ settingStore.settings.title }}</span>
         <span class="form-desc" v-if="show === 'login'">{{ $t('loginTitle') }}</span>
         <span class="form-desc" v-else>{{ $t('regTitle') }}</span>
-        <form v-if="show === 'login'" autocomplete="on" novalidate @submit.prevent="submit">
-          <el-input id="login-email" name="username" v-model="form.email"
+        <form v-if="show === 'login'" class="login-form" autocomplete="on" novalidate @submit.prevent="submit">
+          <label class="field-label" for="login-email">{{ $t('emailAccount') }}</label>
+          <el-input class="login-input" id="login-email" name="username" v-model="form.email"
                     type="email" inputmode="email" autocomplete="username"
                     autocapitalize="none" :spellcheck="false" :placeholder="$t('fullEmailAccount')"
-                    :aria-label="$t('fullEmailAccount')"/>
-          <el-input id="login-password" name="password" v-model="form.password"
+                    :aria-label="$t('fullEmailAccount')">
+            <template #prefix><Icon class="field-icon" icon="cloud-mail:login-user" width="18" height="18" aria-hidden="true"/></template>
+          </el-input>
+          <label class="field-label" for="login-password">{{ $t('password') }}</label>
+          <el-input class="login-input" id="login-password" name="password" v-model="form.password"
                     :placeholder="$t('password')" :aria-label="$t('password')"
-                    type="password" autocomplete="current-password"/>
+                    type="password" autocomplete="current-password">
+            <template #prefix><Icon class="field-icon" icon="cloud-mail:login-lock" width="18" height="18" aria-hidden="true"/></template>
+          </el-input>
           <el-button class="btn" type="primary" native-type="submit" :loading="loginLoading">
             {{ $t('loginBtn') }}
           </el-button>
@@ -657,6 +663,66 @@ function submitRegister() {
     :deep(.el-input__inner) {
       height: 36px;
     }
+  }
+}
+
+.container .login-form {
+  .field-label {
+    display: block;
+    margin-bottom: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--el-text-color-secondary);
+  }
+
+  .login-input {
+    height: 46px;
+    margin-bottom: 16px;
+    --el-input-bg-color: var(--el-fill-color-light);
+    --el-input-border-color: var(--el-border-color-light);
+  }
+
+  .login-input :deep(.el-input__wrapper) {
+    padding: 0 14px;
+    border-radius: 10px;
+    background: var(--el-input-bg-color);
+    box-shadow: inset 0 0 0 1px var(--el-input-border-color);
+    transition: background-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .login-input :deep(.el-input__inner) {
+    height: 44px;
+    font-size: 14px;
+  }
+
+  .login-input :deep(.el-input__prefix-inner) {
+    margin-right: 10px;
+  }
+
+  .field-icon {
+    flex-shrink: 0;
+    color: var(--el-text-color-secondary);
+    transition: color 160ms ease;
+  }
+
+  .login-input :deep(.el-input__wrapper.is-focus) {
+    background: var(--el-bg-color);
+    box-shadow: inset 0 0 0 1px var(--mail-link-color), 0 0 0 3px var(--choose-account-background);
+  }
+
+  .login-input:focus-within .field-icon {
+    color: var(--mail-link-color);
+  }
+
+  @media (hover: hover) {
+    .login-input :deep(.el-input__wrapper:hover:not(.is-focus)) {
+      background: var(--el-bg-color);
+      box-shadow: inset 0 0 0 1px var(--el-border-color);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .login-input :deep(.el-input__wrapper), .field-icon { transition: none; }
   }
 }
 
