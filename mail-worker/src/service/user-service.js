@@ -39,6 +39,7 @@ const userService = {
 		user.userId = userRow.userId;
 		user.sendCount = userRow.sendCount;
 		user.email = userRow.email;
+		user.isAdmin = userRow.email === c.env.admin;
 		user.account = account;
 		user.name = account.name;
 		user.permKeys = permKeys;

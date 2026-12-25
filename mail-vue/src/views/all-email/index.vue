@@ -20,10 +20,6 @@
 
     >
       <template #first>
-        <el-button v-if="userStore.user.permKeys?.includes('*')" type="danger" plain
-                   :loading="clearingAll" :disabled="clearingAll" @click="clearAllMail">
-          清空全部邮件
-        </el-button>
         <el-input
             v-model="searchValue"
             :placeholder="$t('searchByContent')"
@@ -62,6 +58,14 @@
         <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-up-outline" v-else
               width="28" height="28"/>
         <Icon class="icon clear" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
+      </template>
+      <template #last>
+        <el-tooltip v-if="userStore.user.isAdmin === true" :content="clearingAll ? '正在清理邮件及附件…' : '清空全部邮件及附件'" :show-after="80">
+          <button class="clear-all-icon" type="button" :disabled="clearingAll" :aria-busy="clearingAll"
+                  aria-label="清空全部邮件及附件" @click="clearAllMail">
+            <Icon :icon="clearingAll ? 'ion:reload' : 'uiw:delete'" width="19" height="19"/>
+          </button>
+        </el-tooltip>
       </template>
     </emailScroll>
     <el-dialog v-model="showBathDelete" :title="$t('clearEmail')" width="335"
@@ -120,13 +124,14 @@ defineOptions({
 
 const userStore = useUserStore();
 const clearingAll = ref(false);
+const clearJobId = ref(sessionStorage.getItem('mail-clear-job'));
 
 async function clearAllMail() {
   if (clearingAll.value) return;
   let confirmation;
   try {
     confirmation = await ElMessageBox.prompt(
-      '将永久删除所有用户的收件、发件、已删除邮件、星标和附件记录。对象存储中的文件不在本次清理范围。用户、邮箱账号和系统配置保留。请输入“清空全部邮件”确认。',
+      '将永久删除所有用户的收件、发件、已删除邮件、星标和附件记录。将同时删除对应的存储附件文件（含历史遗留附件）。此操作不可恢复。用户、邮箱账号和系统配置保留。请输入“清空全部邮件”确认。',
       '清空全部历史邮件',
       {
         inputPlaceholder: '清空全部邮件',
@@ -142,9 +147,21 @@ async function clearAllMail() {
   }
   clearingAll.value = true;
   try {
-    const result = await allEmailClear(confirmation.value);
-    sysEmailScroll.value.refreshList();
-    ElMessage.success('已清空 ' + result.deleted + ' 封邮件');
+    let progress = { jobId: clearJobId.value };
+    do {
+      progress = await allEmailClear(confirmation.value, progress.jobId);
+      clearJobId.value = progress.jobId;
+      sessionStorage.setItem('mail-clear-job', progress.jobId);
+      if (!progress.done) await sleep(1100);
+    } while (!progress.done);
+    clearJobId.value = null;
+    sessionStorage.removeItem('mail-clear-job');
+    window.location.reload();
+  } catch (error) {
+    if (error.code === 400 && error.message === '清理任务已过期，请重新发起清理') {
+      clearJobId.value = null;
+      sessionStorage.removeItem('mail-clear-job');
+    }
   } finally {
     clearingAll.value = false;
   }
@@ -430,6 +447,25 @@ async function latest() {
   }
 }
 
+</style>
+<style scoped>
+.clear-all-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-left: 8px;
+  border-radius: 6px;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+.clear-all-icon:hover:not(:disabled) {
+  background: var(--el-color-danger-light-9);
+  color: var(--el-color-danger);
+}
+.clear-all-icon:disabled { opacity: 0.45; cursor: progress; }
+.clear-all-icon:focus-visible { outline: 2px solid var(--mail-link-color); outline-offset: 2px; }
 </style>
 <style scoped lang="scss">
 .email-list-box {

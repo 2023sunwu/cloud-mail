@@ -1,3 +1,4 @@
+import mailClearService from '../service/mail-clear-service';
 import BizError from '../error/biz-error';
 import app from '../hono/hono';
 import emailService from '../service/email-service';
@@ -29,17 +30,13 @@ app.put('/allEmail/read', async (c) => {
 });
 
 app.post('/allEmail/clear', async (c) => {
-    if (c.get('user').email !== c.env.admin) {
+    if (!c.env.admin || c.get('user').email !== c.env.admin) {
         throw new BizError('仅管理员可以清空全部邮件', 403);
     }
     const body = await c.req.json();
     if (body.confirmation !== '清空全部邮件') {
         throw new BizError('请输入完整确认文字', 400);
     }
-    const results = await c.env.db.batch([
-        c.env.db.prepare('DELETE FROM star'),
-        c.env.db.prepare('DELETE FROM attachments'),
-        c.env.db.prepare('DELETE FROM email')
-    ]);
-    return c.json(result.ok({ deleted: results[2].meta.changes }));
+    const progress = await mailClearService.run(c, body.jobId);
+    return c.json(result.ok(progress));
 });

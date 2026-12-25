@@ -1,4 +1,6 @@
-import { S3Client, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, ListObjectsV2Command, PutObjectCommand, DeleteObjectsCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import BizError from '../error/biz-error';
+import constant from '../const/constant';
 import settingService from './setting-service';
 import domainUtils from '../utils/domain-uitls';
 import { settingConst } from '../const/entity-const';
@@ -65,7 +67,7 @@ const s3Service = {
 		);
 
 
-		await client.send(
+		const deletion = await client.send(
 			new DeleteObjectsCommand({
 				Bucket: bucket,
 				Delete: {
@@ -73,7 +75,23 @@ const s3Service = {
 				}
 			})
 		);
+        if (deletion.Errors?.length) {
+            throw new BizError('部分附件删除失败，请重试清理', 502);
+        }
 	},
+
+    async listAttachments(c, cursor, limit) {
+        const client = await this.client(c);
+        const { bucket } = await settingService.query(c);
+        const page = await client.send(new ListObjectsV2Command({
+            Bucket: bucket, Prefix: constant.ATTACHMENT_PREFIX, MaxKeys: limit,
+            ...(cursor ? { ContinuationToken: cursor } : {})
+        }));
+        return {
+            files: (page.Contents || []).map(item => ({ key: item.Key, uploaded: item.LastModified })),
+            cursor: page.IsTruncated ? page.NextContinuationToken : null
+        };
+    },
 
 	async getObj(c, key) {
 		const client = await this.client(c);

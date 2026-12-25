@@ -20,6 +20,6 @@ export function allEmailRead(emailIds) {
     return http.put('/allEmail/read', {emailIds})
 }
 
-export function allEmailClear(confirmation) {
-    return http.post('/allEmail/clear', {confirmation})
+export function allEmailClear(confirmation, jobId) {
+    return http.post('/allEmail/clear', {confirmation, jobId}, {timeout: 60000})
 }
