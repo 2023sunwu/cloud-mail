@@ -20,6 +20,10 @@
 
     >
       <template #first>
+        <el-button v-if="userStore.user.permKeys?.includes('*')" type="danger" plain
+                   :loading="clearingAll" :disabled="clearingAll" @click="clearAllMail">
+          清空全部邮件
+        </el-button>
         <el-input
             v-model="searchValue"
             :placeholder="$t('searchByContent')"
@@ -89,6 +93,9 @@
 </template>
 
 <script setup>
+import {ElMessage, ElMessageBox} from 'element-plus';
+import {useUserStore} from '@/store/user.js';
+import {allEmailClear} from '@/request/all-email.js';
 import {starAdd, starCancel} from "@/request/star.js";
 import emailScroll from "@/components/email-scroll/index.vue"
 import {computed, defineOptions, reactive, ref, watch, onMounted} from "vue";
@@ -110,6 +117,38 @@ import { useRoute } from 'vue-router'
 defineOptions({
   name: 'all-email'
 })
+
+const userStore = useUserStore();
+const clearingAll = ref(false);
+
+async function clearAllMail() {
+  if (clearingAll.value) return;
+  let confirmation;
+  try {
+    confirmation = await ElMessageBox.prompt(
+      '将永久删除所有用户的收件、发件、已删除邮件、星标和附件记录。对象存储中的文件不在本次清理范围。用户、邮箱账号和系统配置保留。请输入“清空全部邮件”确认。',
+      '清空全部历史邮件',
+      {
+        inputPlaceholder: '清空全部邮件',
+        inputValidator: value => value === '清空全部邮件' || '请输入完整确认文字',
+        confirmButtonText: '永久清空',
+        cancelButtonText: '取消',
+        type: 'warning',
+        closeOnClickModal: false
+      }
+    );
+  } catch {
+    return;
+  }
+  clearingAll.value = true;
+  try {
+    const result = await allEmailClear(confirmation.value);
+    sysEmailScroll.value.refreshList();
+    ElMessage.success('已清空 ' + result.deleted + ' 封邮件');
+  } finally {
+    clearingAll.value = false;
+  }
+}
 
 const route = useRoute()
 const {t} = useI18n();

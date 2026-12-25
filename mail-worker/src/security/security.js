@@ -36,6 +36,7 @@ const requirePerms = [
 	'/role/set',
 	'/role/setDefault',
 	'/allEmail/list',
+	'/allEmail/clear',
 	'/allEmail/read',
 	'/allEmail/delete',
 	'/allEmail/batchDelete',

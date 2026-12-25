@@ -19,3 +19,7 @@ export function allEmailLatest(emailId) {
 export function allEmailRead(emailIds) {
     return http.put('/allEmail/read', {emailIds})
 }
+
+export function allEmailClear(confirmation) {
+    return http.post('/allEmail/clear', {confirmation})
+}
