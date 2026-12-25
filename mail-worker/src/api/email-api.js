@@ -1,3 +1,5 @@
+import inboxClearService from '../service/inbox-clear-service';
+import BizError from '../error/biz-error';
 import app from '../hono/hono';
 import emailService from '../service/email-service';
 import result from '../model/result';
@@ -34,3 +36,10 @@ app.put('/email/read', async (c) => {
 	return c.json(result.ok());
 })
 
+
+app.post('/email/clear', async (c) => {
+    const params = await c.req.json();
+    if (params.confirmation !== '清空我的收件箱') throw new BizError('请输入完整确认文字', 400);
+    const progress = await inboxClearService.run(c, params, userContext.getUserId(c));
+    return c.json(result.ok(progress));
+});

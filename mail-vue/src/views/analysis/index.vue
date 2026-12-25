@@ -8,7 +8,11 @@
         <div class="number-item">
           <div class="top">
             <div class="left">
-              <div>{{ $t('totalReceived') }}</div>
+              <div>{{ $t('totalReceived') }}
+                <el-tooltip v-if="cacheInfo" :content="t('analysisCachedAt', { time: dayjs(cacheInfo.generatedAt).format('MM-DD HH:mm') }) + (cacheInfo.stale ? ' · ' + t('analysisStaleCache') : '')">
+                  <span class="analysis-cache-note">{{ $t('analysisCacheLabel') }}</span>
+                </el-tooltip>
+              </div>
               <div>
                 <el-statistic :formatter="value => Math.round(value)" :value="receiveData"/>
               </div>
@@ -144,6 +148,7 @@ const sendTotal = ref(0)
 const accountTotal = ref(0)
 const userTotal = ref(0)
 const analysisLoading = ref(true)
+const cacheInfo = ref(null)
 
 const numberCount = reactive({
   normalReceiveTotal: 0,
@@ -210,6 +215,7 @@ onMounted(() => {
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
   analysisEcharts(timeZone).then(data => {
+    cacheInfo.value = data.cache || null
     receiveTotal.value = data.numberCount.receiveTotal
     sendTotal.value = data.numberCount.sendTotal
     accountTotal.value = data.numberCount.accountTotal
@@ -761,6 +767,8 @@ function createSendGauge() {
 }
 </style>
 <style scoped lang="scss">
+.analysis-cache-note { color: var(--el-text-color-secondary); font-size: 11px; margin-left: 6px; cursor: help; }
+
 .analysis-loading {
   height: 100%;
   width: 100%;

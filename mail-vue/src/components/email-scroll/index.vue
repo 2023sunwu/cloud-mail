@@ -951,7 +951,7 @@ function getEmailList(refresh = false) {
     noLoading.value = data.list.length < queryParam.size;
     followLoading.value = data.list.length >= queryParam.size;
 
-    total.value = data.total;
+    if (data.total != null) total.value = data.total;
   }).finally(() => {
     loading.value = false
     reqLock = false
@@ -1012,6 +1012,24 @@ function loadData() {
   overflow: hidden;
   height: 100%;
 }
+
+:deep(.mail-clear-action) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--el-text-color-secondary);
+  cursor: pointer;
+}
+:deep(.mail-clear-action:hover:not(:disabled)) { background: var(--el-color-danger-light-9); color: var(--el-color-danger); }
+:deep(.mail-clear-action:disabled) { opacity: 0.45; cursor: progress; }
+:deep(.mail-clear-action:focus-visible) { outline: 2px solid var(--mail-link-color); outline-offset: 2px; }
 
 .email-container.paginated { grid-template-rows: auto minmax(0, 1fr) auto; }
 .mail-pagination {

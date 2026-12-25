@@ -1,7 +1,7 @@
 import KvConst from '../const/kv-const';
 import setting from '../entity/setting';
 import orm from '../entity/orm';
-import {verifyRecordType} from '../const/entity-const';
+import {verifyRecordType, settingConst} from '../const/entity-const';
 import fileUtils from '../utils/file-utils';
 import r2Service from './r2-service';
 import constant from '../const/constant';
@@ -82,10 +82,12 @@ const settingService = {
 
 	async get(c, showSiteKey = false) {
 
-		const [settingRow, recordList] = await Promise.all([
-			await this.query(c),
-			verifyRecordService.selectListByIP(c)
-		]);
+		// Mask a copy: other services in this request still need the original settings.
+		const settingRow = structuredClone(await this.query(c));
+		const needsRecord = settingRow.registerVerify === settingConst.registerVerify.COUNT
+			|| settingRow.addEmailVerify === settingConst.addEmailVerify.COUNT;
+		const recordList = needsRecord ? await verifyRecordService.selectListByIP(c) : [];
+
 
 
 		if (!showSiteKey) {

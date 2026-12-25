@@ -1,4 +1,8 @@
 const en = {
+    analysisCacheLabel: 'Cached',
+    analysisCachedAt: 'Statistics updated {time} (cached to reduce database reads)',
+    analysisStaleCache: 'Database unavailable; showing previous statistics',
+
     mailPageSize: 'Page size',
     mailRowsPerPage: '{size} / page',
     mailCurrentPage: 'Page {page}',

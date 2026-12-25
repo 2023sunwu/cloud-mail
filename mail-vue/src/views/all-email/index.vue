@@ -58,10 +58,8 @@
         <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-up-outline" v-else
               width="28" height="28"/>
         <Icon class="icon clear" icon="fluent:broom-sparkle-16-regular" width="22" height="22" @click="openBathDelete"/>
-      </template>
-      <template #last>
         <el-tooltip v-if="userStore.user.isAdmin === true" :content="clearingAll ? '正在清理邮件及附件…' : '清空全部邮件及附件'" :show-after="80">
-          <button class="clear-all-icon" type="button" :disabled="clearingAll" :aria-busy="clearingAll"
+          <button class="mail-clear-action" type="button" :disabled="clearingAll" :aria-busy="clearingAll"
                   aria-label="清空全部邮件及附件" @click="clearAllMail">
             <Icon :icon="clearingAll ? 'ion:reload' : 'uiw:delete'" width="19" height="19"/>
           </button>
@@ -102,7 +100,7 @@ import {useUserStore} from '@/store/user.js';
 import {allEmailClear} from '@/request/all-email.js';
 import {starAdd, starCancel} from "@/request/star.js";
 import emailScroll from "@/components/email-scroll/index.vue"
-import {computed, defineOptions, reactive, ref, watch, onMounted} from "vue";
+import {onUnmounted, computed, defineOptions, reactive, ref, watch, onMounted} from "vue";
 import {useEmailStore} from "@/store/email.js";
 import {
   allEmailList,
@@ -350,15 +348,20 @@ function getEmailList(emailId, size) {
   return allEmailList({emailId, size, paginated: 1, ...params})
 }
 
+let pollingStopped = false;
+onUnmounted(() => { pollingStopped = true; });
+
 async function latest() {
 
-  while (true) {
+  while (!pollingStopped) {
 
     let autoRefresh = settingStore.settings.autoRefresh;
 
     await sleep(autoRefresh > 1 ? Math.max(autoRefresh, 60) * 1000 : 3000);
 
-    if (document.hidden || sysEmailScroll.value?.loading || sysEmailScroll.value?.pageNumber !== 1) continue;
+    if (pollingStopped) return;
+
+    if (clearingAll.value || document.hidden || sysEmailScroll.value?.loading || sysEmailScroll.value?.pageNumber !== 1) continue;
 
     const latestId = sysEmailScroll.value.latestEmail?.emailId
 
@@ -451,25 +454,7 @@ async function latest() {
 }
 
 </style>
-<style scoped>
-.clear-all-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  margin-left: 8px;
-  border-radius: 6px;
-  color: var(--el-text-color-secondary);
-  cursor: pointer;
-}
-.clear-all-icon:hover:not(:disabled) {
-  background: var(--el-color-danger-light-9);
-  color: var(--el-color-danger);
-}
-.clear-all-icon:disabled { opacity: 0.45; cursor: progress; }
-.clear-all-icon:focus-visible { outline: 2px solid var(--mail-link-color); outline-offset: 2px; }
-</style>
+
 <style scoped lang="scss">
 .email-list-box {
   height: 100%;

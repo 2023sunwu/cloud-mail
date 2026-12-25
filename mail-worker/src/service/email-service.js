@@ -88,7 +88,7 @@ const emailService = {
 
 		const listQuery = query.limit(size + (paginated ? 1 : 0)).all();
 
-		const totalQuery = paginated ? Promise.resolve({ total: null }) : orm(c).select({ total: count() }).from(email)
+		const totalQuery = paginated || !firstPage ? Promise.resolve({ total: null }) : orm(c).select({ total: count() }).from(email)
 			.leftJoin(
 				account,
 				eq(account.accountId, email.accountId)
@@ -103,7 +103,7 @@ const emailService = {
 				)
 		).get();
 
-		const latestEmailQuery = paginated && !firstPage ? Promise.resolve(null) : orm(c).select().from(email).where(
+		const latestEmailQuery = !firstPage ? Promise.resolve(null) : orm(c).select().from(email).where(
 			and(
 				allReceive ? eq(1,1) : eq(email.accountId, accountId),
 				eq(email.userId, userId),
@@ -858,8 +858,8 @@ const emailService = {
 		}
 
 		const listQuery = query.limit(size + (paginated ? 1 : 0)).all();
-		const totalQuery = paginated ? Promise.resolve({ total: null }) : queryCount.get();
-		const latestEmailQuery = paginated && !firstPage ? Promise.resolve(null) : orm(c).select().from(email)
+		const totalQuery = paginated || !firstPage ? Promise.resolve({ total: null }) : queryCount.get();
+		const latestEmailQuery = !firstPage ? Promise.resolve(null) : orm(c).select().from(email)
 			.where(and(
 				eq(email.type, emailConst.type.RECEIVE),
 				ne(email.status, emailConst.status.SAVING)

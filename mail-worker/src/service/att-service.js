@@ -227,12 +227,11 @@ const attService = {
 				c.env.db.prepare(
 					`SELECT a.key, a.att_id
 						FROM attachments a
-							   JOIN (SELECT key
-									 FROM attachments
-									 GROUP BY key
-									 HAVING COUNT (*) = 1) t
-									ON a.key = t.key
-						WHERE a.${fieldName} = ?;`
+						WHERE a.${fieldName} = ?
+						AND NOT EXISTS (
+							SELECT 1 FROM attachments shared
+							WHERE shared.key = a.key AND shared.att_id != a.att_id
+						);`
 					).bind(value)
 			)
 

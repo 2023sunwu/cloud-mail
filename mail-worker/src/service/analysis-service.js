@@ -6,38 +6,26 @@ import { emailConst } from '../const/entity-const';
 import kvConst from '../const/kv-const';
 import dayjs from 'dayjs';
 import { toUtc } from '../utils/date-uitil';
+import { cachedRead } from '../utils/read-cache';
+import BizError from '../error/biz-error';
 const analysisService = {
 
-	async echarts(c, params) {
-		if (!this.analysisCacheEnabled(c)) {
-			return await this.queryEcharts(c, params);
+	async echarts(c, params = {}) {
+		let timeZone;
+		try {
+			timeZone = new Intl.DateTimeFormat('en', { timeZone: params.timeZone || 'UTC' }).resolvedOptions().timeZone;
+		} catch {
+			throw new BizError('Invalid time zone', 400);
 		}
-
-		const cacheKey = this.echartsCacheKey(params);
-		const cache = await c.env.kv.get(cacheKey, { type: 'json' });
-
-		if (cache) {
-			return cache;
-		}
-
-		return await this.refreshEchartsCacheByKey(c, cacheKey);
-	},
-
-	async refreshEchartsCacheByKey(c, cacheKey) {
-		const params = this.echartsParamsByCacheKey(cacheKey);
-		const data = await this.queryEcharts(c, params);
-		await c.env.kv.put(cacheKey, JSON.stringify(data));
-		return data;
-	},
-
-	async refreshEchartsCache(c) {
-		if (!this.analysisCacheEnabled(c)) {
-			return;
-		}
-
-		const { keys } = await c.env.kv.list({ prefix: kvConst.ANALYSIS_ECHARTS });
-
-		await Promise.all(keys.map(key => this.refreshEchartsCacheByKey(c, key.name)));
+		if (!this.analysisCacheEnabled(c)) return this.queryEcharts(c, { timeZone });
+		const ttl = Math.min(86400, Math.max(300, Number(c.env.analysis_cache_ttl) || 1800));
+		const cacheKey = this.echartsCacheKey({ timeZone }) + ':' + toUtc().tz(timeZone).format('YYYY-MM-DD');
+		const result = await cachedRead(c.env.kv, cacheKey,
+			() => this.queryEcharts(c, { timeZone }), ttl);
+		return { ...result.data, cache: {
+			generatedAt: Math.min(result.generatedAt, result.data.statsGeneratedAt || result.generatedAt),
+			stale: result.stale || result.data.statsStale === true, ttlSeconds: ttl
+		} };
 	},
 
 	async queryEcharts(c, params) {
@@ -56,32 +44,33 @@ const analysisService = {
 		const diffHours = localDate.diff(utcDate, 'hour',true);
 
 
-		const [
-			numberCount,
-			nameRatio,
-			userDayCountRaw,
-			receiveDayCountRaw,
-			sendDayCountRaw,
-			daySendTotalRaw
-		] = await Promise.all([
-			analysisDao.numberCount(c),
-
-			orm(c)
-				.select({ name: email.name, total: count() })
-				.from(email)
-				.where(and(eq(email.type, emailConst.type.RECEIVE), isNotNull(email.name),ne(email.name,'noreply'), ne(email.name,'')))
-				.groupBy(email.name)
-				.orderBy(desc(count()))
-				.limit(6),
-
-
-			analysisDao.userDayCount(c, diffHours),
-			analysisDao.receiveDayCount(c, diffHours),
-			analysisDao.sendDayCount(c, diffHours),
-
-			c.env.kv.get(kvConst.SEND_DAY_COUNT + dayjs().format('YYYY-MM-DD')),
+		const summaryLoad = async () => {
+			const [numberCount, nameRatio] = await Promise.all([
+				analysisDao.numberCount(c),
+				orm(c).select({ name: email.name, total: count() }).from(email)
+					.where(and(eq(email.type, emailConst.type.RECEIVE), isNotNull(email.name), ne(email.name, 'noreply'), ne(email.name, '')))
+					.groupBy(email.name).orderBy(desc(count())).limit(6)
+			]);
+			return { numberCount, nameRatio };
+		};
+		const historyLoad = async () => {
+			const [userDayCountRaw, receiveDayCountRaw, sendDayCountRaw] = await Promise.all([
+				analysisDao.userDayCount(c, diffHours),
+				analysisDao.receiveDayCount(c, diffHours),
+				analysisDao.sendDayCount(c, diffHours)
+			]);
+			return { userDayCountRaw, receiveDayCountRaw, sendDayCountRaw };
+		};
+		const historicalTtl = Math.min(86400, Math.max(1800, Number(c.env.analysis_history_cache_ttl) || 21600));
+		const wrap = async load => ({ data: await load(), generatedAt: Date.now(), stale: false });
+		const enabled = this.analysisCacheEnabled(c);
+		const [summary, history, daySendTotalRaw] = await Promise.all([
+			enabled ? cachedRead(c.env.kv, kvConst.ANALYSIS_ECHARTS + 'v3:summary', summaryLoad, historicalTtl) : wrap(summaryLoad),
+			enabled ? cachedRead(c.env.kv, this.echartsCacheKey({ timeZone }) + ':history:' + toUtc().tz(timeZone).format('YYYY-MM-DD'), historyLoad, historicalTtl) : wrap(historyLoad),
+			c.env.kv.get(kvConst.SEND_DAY_COUNT + dayjs().format('YYYY-MM-DD'))
 		]);
-
+		const { numberCount, nameRatio } = summary.data;
+		const { userDayCountRaw, receiveDayCountRaw, sendDayCountRaw } = history.data;
 
 		const userDayCount = this.filterEmptyDay(userDayCountRaw, timeZone);
 		const receiveDayCount = this.filterEmptyDay(receiveDayCountRaw, timeZone);
@@ -90,6 +79,8 @@ const analysisService = {
 		const daySendTotal = daySendTotalRaw || 0;
 
 		return {
+			statsGeneratedAt: Math.min(summary.generatedAt, history.generatedAt),
+			statsStale: summary.stale || history.stale,
 			numberCount,
 			userDayCount,
 			receiveRatio: {
@@ -118,17 +109,11 @@ const analysisService = {
 	},
 
 	echartsCacheKey(params = {}) {
-		return kvConst.ANALYSIS_ECHARTS + encodeURIComponent(params.timeZone || 'UTC');
-	},
-
-	echartsParamsByCacheKey(cacheKey) {
-		return {
-			timeZone: decodeURIComponent(cacheKey.replace(kvConst.ANALYSIS_ECHARTS, ''))
-		};
+		return kvConst.ANALYSIS_ECHARTS + 'v3:' + encodeURIComponent(params.timeZone || 'UTC');
 	},
 
 	analysisCacheEnabled(c) {
-		return c.env.analysis_cache === true || c.env.analysis_cache === 'true';
+		return c.env.analysis_cache !== false && c.env.analysis_cache !== 'false';
 	}
 }
 

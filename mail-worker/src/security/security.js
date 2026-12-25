@@ -24,6 +24,7 @@ const exclude = [
 const requirePerms = [
 	'/email/send',
 	'/email/delete',
+	'/email/clear',
 	'/account/list',
 	'/account/delete',
 	'/account/add',
@@ -64,7 +65,7 @@ const requirePerms = [
 ];
 
 const premKey = {
-	'email:delete': ['/email/delete'],
+	'email:delete': ['/email/delete', '/email/clear'],
 	'email:send': ['/email/send'],
 	'account:add': ['/account/add'],
 	'account:query': ['/account/list'],
@@ -137,7 +138,7 @@ app.use('*', async (c, next) => {
 		return path.startsWith(item);
 	});
 
-	if (permIndex > -1) {
+	if (permIndex > -1 && authInfo.user.email !== c.env.admin) {
 
 		const permKeys = await permService.userPermKeys(c, authInfo.user.userId);
 

@@ -25,3 +25,6 @@ export function emailSend(form,progress) {
         noMsg: true
     })
 }
+export function inboxClear(accountId, allReceive, confirmation, jobId) {
+    return http.post('/email/clear', {accountId, allReceive, confirmation, jobId}, {timeout: 60000})
+}
