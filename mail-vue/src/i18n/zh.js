@@ -1,5 +1,5 @@
 const zh = {
-    mailQuickSearchPlaceholder: '搜索邮件主题、发件人或内容',
+    mailQuickSearchPlaceholder: '搜索邮箱地址',
     analysisCacheLabel: '缓存',
     analysisCachedAt: '统计更新时间：{time}（使用缓存减少数据库读取）',
     analysisStaleCache: '数据库暂不可用，显示上次统计',

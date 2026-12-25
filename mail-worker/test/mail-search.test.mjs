@@ -11,7 +11,7 @@ import {mailSearchCondition, normalizeMailKeyword} from '../src/utils/mail-searc
 const directory = path.dirname(fileURLToPath(import.meta.url));
 const dialect = new SQLiteSyncDialect();
 
-test('fuzzy mail search matches message fields and owner email, preserving scope and literal wildcard characters', t => {
+test('fuzzy address search matches senders, recipients and owner email, preserving scope and literal wildcard characters', t => {
     const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'cloud-mail-search-'));
     t.after(() => { assert(folder.startsWith(path.join(os.tmpdir(), 'cloud-mail-search-'))); fs.rmSync(folder, {recursive:true,force:true}); });
     const file = path.join(folder, 'search.sqlite');
@@ -24,7 +24,7 @@ test('fuzzy mail search matches message fields and owner email, preserving scope
         {sql:"INSERT INTO user VALUES(1,'owner@example.com'),(2,'other@example.com')"},
         {sql:"INSERT INTO email VALUES(1,1,'Quarterly Invoice','Alice','alice@example.net','one@example.com','The verification code is 54321',NULL)"},
         {sql:"INSERT INTO email VALUES(2,1,'HTML only','Bob','bob@example.net','one@example.com','','<p>Shipping reference ZX9</p>')"},
-        {sql:"INSERT INTO email VALUES(3,1,'Rate 50% and user_name!','Carol','carol@example.net','one@example.com','Literal punctuation',NULL)"},
+        {sql:"INSERT INTO email VALUES(3,1,'Rate 50% and user_name!','Carol','user_name!50%@example.net','one@example.com','Literal punctuation',NULL)"},
         {sql:"INSERT INTO email VALUES(4,2,'Private Invoice','Secret','secret@example.net','two@example.com','Foreign private body',NULL)"}
     ]);
     function search(text, owner = 1, includeUser = false, cursor = 999) {
@@ -34,15 +34,16 @@ test('fuzzy mail search matches message fields and owner email, preserving scope
             AND ${condition || sql`1=1`} ORDER BY email.email_id DESC LIMIT 11`);
         return run([query])[0].results.map(row => row.email_id);
     }
-    assert.deepEqual(search('inVOICE'), [1]);
+    assert.deepEqual(search('inVOICE'), []);
     assert.deepEqual(search('Alice'), [1]);
     assert.deepEqual(search('alice@example.net'), [1]);
     assert.deepEqual(search('one@example.com'), [3,2,1]);
-    assert.deepEqual(search('54321'), [1]);
-    assert.deepEqual(search('ZX9'), [2]);
+    assert.deepEqual(search('54321'), []);
+    assert.deepEqual(search('Carol'), []);
+    assert.deepEqual(search('ZX9'), []);
     for (const punctuation of ['50%', 'user_name', '!']) assert.deepEqual(search(punctuation), [3]);
-    assert.deepEqual(search('Private'), []);
-    assert.deepEqual(search('Private', null, true), [4]);
+    assert.deepEqual(search('secret@example.net'), []);
+    assert.deepEqual(search('secret@example.net', null, true), [4]);
     assert.deepEqual(search('other@example.com', null, true), [4]);
     assert.deepEqual(search("' OR 1=1 --"), []);
     assert.deepEqual(search('one@example.com', 1, false, 3), [2,1]);

@@ -13,8 +13,7 @@ export function mailSearchCondition(keyword, includeUser = false) {
     if (!keyword) return undefined;
     // Wildcard characters typed by the user are literal text, never SQL or a match-all pattern.
     const pattern = '%' + keyword.replace(/[!%_]/g, '!$&') + '%';
-    const fields = [email.subject, email.name, email.sendEmail, email.toEmail,
-        sql`COALESCE(NULLIF(${email.text}, ''), ${email.content})`];
+    const fields = [email.sendEmail, email.toEmail];
     if (includeUser) fields.push(user.email);
     return or(...fields.map(field => sql`${field} LIKE ${pattern} ESCAPE '!'`));
 }
