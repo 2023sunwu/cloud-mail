@@ -1,3 +1,4 @@
+import { normalizeMailKeyword, mailSearchCondition } from '../utils/mail-search';
 import orm from '../entity/orm';
 import email from '../entity/email';
 import { attConst, emailConst, isDel, settingConst } from '../const/entity-const';
@@ -29,6 +30,8 @@ const emailService = {
 
 		let { emailId, type, accountId, size, timeSort, allReceive } = params;
 
+		const keyword = normalizeMailKeyword(params.keyword);
+		const searchCondition = mailSearchCondition(keyword, false);
 		const paginated = String(params.paginated) === '1';
 		const firstPage = !Number(emailId);
 		size = Math.min(paginated ? 200 : 50, Math.max(1, Math.trunc(Number(size)) || 10));
@@ -76,7 +79,8 @@ const emailService = {
 					timeSort ? gt(email.emailId, emailId) : lt(email.emailId, emailId),
 					eq(email.type, type),
 					eq(email.isDel, isDel.NORMAL),
-					eq(account.isDel, isDel.NORMAL)
+					eq(account.isDel, isDel.NORMAL),
+					searchCondition
 				)
 			);
 
@@ -99,11 +103,12 @@ const emailService = {
 					eq(email.userId, userId),
 					eq(email.type, type),
 					eq(email.isDel, isDel.NORMAL),
-					eq(account.isDel, isDel.NORMAL)
+					eq(account.isDel, isDel.NORMAL),
+					searchCondition
 				)
 		).get();
 
-		const latestEmailQuery = !firstPage ? Promise.resolve(null) : orm(c).select().from(email).where(
+		const latestEmailQuery = !firstPage || keyword ? Promise.resolve(null) : orm(c).select().from(email).where(
 			and(
 				allReceive ? eq(1,1) : eq(email.accountId, accountId),
 				eq(email.userId, userId),
@@ -774,6 +779,8 @@ const emailService = {
 
 		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort } = params;
 
+		const keyword = normalizeMailKeyword(params.keyword);
+		const searchCondition = mailSearchCondition(keyword, true);
 		const paginated = String(params.paginated) === '1';
 		const firstPage = !Number(emailId);
 		size = Math.min(paginated ? 200 : 50, Math.max(1, Math.trunc(Number(size)) || 10));
@@ -792,7 +799,7 @@ const emailService = {
 
 		}
 
-		const conditions = [];
+		const conditions = [searchCondition];
 
 		if (type === 'send') {
 			conditions.push(eq(email.type, emailConst.type.SEND));
@@ -859,7 +866,7 @@ const emailService = {
 
 		const listQuery = query.limit(size + (paginated ? 1 : 0)).all();
 		const totalQuery = paginated || !firstPage ? Promise.resolve({ total: null }) : queryCount.get();
-		const latestEmailQuery = !firstPage ? Promise.resolve(null) : orm(c).select().from(email)
+		const latestEmailQuery = !firstPage || keyword ? Promise.resolve(null) : orm(c).select().from(email)
 			.where(and(
 				eq(email.type, emailConst.type.RECEIVE),
 				ne(email.status, emailConst.status.SAVING)

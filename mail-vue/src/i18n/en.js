@@ -1,4 +1,5 @@
 const en = {
+    mailQuickSearchPlaceholder: 'Search subject, sender or message',
     analysisCacheLabel: 'Cached',
     analysisCachedAt: 'Statistics updated {time} (cached to reduce database reads)',
     analysisStaleCache: 'Database unavailable; showing previous statistics',

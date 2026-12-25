@@ -1,5 +1,5 @@
 <template>
-  <emailScroll paginated ref="scroll"
+  <emailScroll paginated searchable ref="scroll"
                :cancel-success="cancelStar"
                :star-success="addStar"
                :getEmailList="getEmailList"
@@ -11,6 +11,7 @@
                :show-unread="true"
                actionLeft="4px"
                @jump="jumpContent"
+               @refresh-before="refreshSearch"
   >
     <template #first>
       <Icon class="icon" @click="changeTimeSort" icon="material-symbols-light:timer-arrow-down-outline"
@@ -24,11 +25,14 @@
         </button>
       </el-tooltip>
     </template>
-
+    <template #last>
+      <mailSearch ref="searchInput" v-model="searchValue" @search="applyQuickSearch" />
+    </template>
   </emailScroll>
 </template>
 
 <script setup>
+import mailSearch from "@/components/mail-search/index.vue";
 import {ElMessageBox} from 'element-plus';
 import {useUserStore} from '@/store/user.js';
 import {useAccountStore} from "@/store/account.js";
@@ -87,9 +91,19 @@ async function clearInbox() {
 }
 
 const scroll = ref({})
-const params = reactive({
-  timeSort: 0,
-})
+const params = reactive({ timeSort: 0, keyword: '' });
+const searchValue = ref('');
+const searchInput = ref(null);
+function applyQuickSearch(value) {
+  const keyword = String(value || '').trim();
+  if (params.keyword === keyword) return;
+  params.keyword = keyword;
+  scroll.value.refreshList();
+}
+function refreshSearch() {
+  searchInput.value?.cancel();
+  params.keyword = searchValue.value.trim();
+}
 
 onMounted(() => {
   emailStore.emailScroll = scroll;
@@ -98,11 +112,13 @@ onMounted(() => {
 
 
 watch(() => accountStore.currentAccountId, () => {
+  refreshSearch();
   scroll.value.refreshList();
 })
 
 function changeTimeSort() {
   params.timeSort = params.timeSort ? 0 : 1
+  refreshSearch();
   scroll.value.refreshList();
 }
 
@@ -133,7 +149,7 @@ async function latest() {
 
     if (pollingStopped) return;
 
-    if (clearingInbox.value || document.hidden || scroll.value?.loading || scroll.value?.pageNumber !== 1) continue;
+    if (clearingInbox.value || searchValue.value.trim() || params.keyword || document.hidden || scroll.value?.loading || scroll.value?.pageNumber !== 1) continue;
 
     const latestId = scroll.value.latestEmail?.emailId
 
@@ -142,6 +158,7 @@ async function latest() {
         const accountId = accountStore.currentAccountId
         const allReceive = scroll.value.latestEmail?.allReceive
         const curTimeSort = params.timeSort
+        const curKeyword = params.keyword
         let list = []
 
         //确保发起请求时最后一个邮件是当前账号的,或者
@@ -150,7 +167,7 @@ async function latest() {
         }
 
         //确保请求回来后，账号没有切换，时间排序没有改变，全部邮件类型没变
-        if (accountId === accountStore.currentAccountId && params.timeSort === curTimeSort && allReceive === accountStore.currentAccount.allReceive) {
+        if (!searchValue.value.trim() && params.keyword === curKeyword && accountId === accountStore.currentAccountId && params.timeSort === curTimeSort && allReceive === accountStore.currentAccount.allReceive) {
           if (list.length > 0) {
 
             for (let email of list) {
@@ -192,7 +209,7 @@ function cancelStar(email) {
 function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
-  return emailList(accountId, allReceive, emailId, params.timeSort, size, 0, true).then(data => {
+  return emailList(accountId, allReceive, emailId, params.timeSort, size, 0, true, params.keyword).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;
     return data;

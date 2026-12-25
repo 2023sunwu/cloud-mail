@@ -1,8 +1,8 @@
 import http from '@/axios/index.js';
 import { mailBatches } from './mail-batches.js';
 
-export function emailList(accountId, allReceive, emailId, timeSort, size, type, paginated = false) {
-    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, paginated: paginated ? 1 : 0}})
+export function emailList(accountId, allReceive, emailId, timeSort, size, type, paginated = false, keyword = '') {
+    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, paginated: paginated ? 1 : 0, keyword}})
 }
 
 export function emailDelete(emailIds) {

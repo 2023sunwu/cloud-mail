@@ -1,5 +1,5 @@
 <template>
-  <div class="email-container" :class="{ paginated }">
+  <div class="email-container" :class="{ paginated, 'with-search': searchable }">
     <div class="header-actions">
       <el-checkbox
           v-model="checkAll"
@@ -262,6 +262,7 @@ import { useScroll } from '@vueuse/core'
 
 const props = defineProps({
   paginated: { type: Boolean, default: false },
+  searchable: { type: Boolean, default: false },
   getEmailList: Function,
   emailDelete: Function,
   emailRead: Function,
@@ -1451,6 +1452,14 @@ function loadData() {
     margin-top: 8px;
     margin-left: 15px;
   }
+}
+
+.with-search .header-actions { grid-template-columns: auto minmax(0, 1fr) auto; min-height: 50px; }
+.with-search .header-right { display: flex; align-items: center; gap: 12px; height: auto; }
+.with-search .header-right .more-icon { margin: 0; }
+@media (max-width: 680px) {
+  .with-search .header-actions { grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+  .with-search .header-right { grid-column: 1 / -1; justify-content: flex-end; min-width: 0; }
 }
 
 .del-status {
