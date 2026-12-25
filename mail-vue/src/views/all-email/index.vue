@@ -1,6 +1,6 @@
 <template>
   <div class="email-list-box">
-    <emailScroll ref="sysEmailScroll"
+    <emailScroll paginated ref="sysEmailScroll"
                  :get-emailList="getEmailList"
                  :email-delete="allEmailDelete"
                  :star-add="starAdd"
@@ -347,7 +347,7 @@ function jumpContent(email) {
 
 
 function getEmailList(emailId, size) {
-  return allEmailList({emailId, size, ...params})
+  return allEmailList({emailId, size, paginated: 1, ...params})
 }
 
 async function latest() {
@@ -356,7 +356,9 @@ async function latest() {
 
     let autoRefresh = settingStore.settings.autoRefresh;
 
-    await sleep(autoRefresh > 1 ? autoRefresh * 1000 : 3000);
+    await sleep(autoRefresh > 1 ? Math.max(autoRefresh, 60) * 1000 : 3000);
+
+    if (document.hidden || sysEmailScroll.value?.loading || sysEmailScroll.value?.pageNumber !== 1) continue;
 
     const latestId = sysEmailScroll.value.latestEmail?.emailId
 
@@ -373,13 +375,14 @@ async function latest() {
     }
 
 
-    if (params.type !== 'receive') {
+    if (params.type !== 'receive' || params.name || params.subject || params.accountEmail || params.userEmail) {
       continue
     }
 
     try {
 
       const curTimeSort = params.timeSort
+      const queryKey = JSON.stringify(params)
       let list = await allEmailLatest(latestId)
 
       if (list.length === 0) {
@@ -391,7 +394,7 @@ async function latest() {
       }
 
       // 确保回来之后条件没变
-      if (params.timeSort !== curTimeSort) {
+      if (params.timeSort !== curTimeSort || queryKey !== JSON.stringify(params)) {
         continue
       }
 
@@ -403,7 +406,7 @@ async function latest() {
       }
 
     } catch (e) {
-      if (e.code === 401 || e.code === 403) {
+      if (e.code === 401 || e.code === 403 || /D1_ERROR|daily.*limit|每日.*限制|每日.*额度/i.test(e.message || '')) {
         settingStore.settings.autoRefresh = 0;
       }
       console.error(e)

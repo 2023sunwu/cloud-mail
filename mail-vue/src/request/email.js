@@ -1,11 +1,12 @@
 import http from '@/axios/index.js';
+import { mailBatches } from './mail-batches.js';
 
-export function emailList(accountId, allReceive, emailId, timeSort, size, type) {
-    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type}})
+export function emailList(accountId, allReceive, emailId, timeSort, size, type, paginated = false) {
+    return http.get('/email/list', {params: {accountId, allReceive, emailId, timeSort, size, type, paginated: paginated ? 1 : 0}})
 }
 
 export function emailDelete(emailIds) {
-    return http.delete('/email/delete?emailIds=' + emailIds)
+    return mailBatches(emailIds, 80, ids => http.delete('/email/delete?emailIds=' + ids))
 }
 
 export function emailLatest(emailId, accountId, allReceive) {
@@ -13,7 +14,7 @@ export function emailLatest(emailId, accountId, allReceive) {
 }
 
 export function emailRead(emailIds) {
-    return http.put('/email/read', {emailIds})
+    return mailBatches(emailIds, 80, ids => http.put('/email/read', {emailIds: ids}))
 }
 
 export function emailSend(form,progress) {

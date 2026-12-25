@@ -203,13 +203,17 @@ const attService = {
 		await this.removeAttByField(c, 'email_id', emailIds);
 	},
 
-	selectByEmailIds(c, emailIds) {
-		return orm(c).select().from(att).where(
-			and(
-				inArray(att.emailId, emailIds),
+	async selectByEmailIds(c, emailIds) {
+		const list = [];
+		// Leave room for the attachment type parameter under D1's bind limit.
+		for (let offset = 0; offset < emailIds.length; offset += 80) {
+			const rows = await orm(c).select().from(att).where(and(
+				inArray(att.emailId, emailIds.slice(offset, offset + 80)),
 				eq(att.type, attConst.type.ATT)
-			))
-			.all();
+			)).all();
+			list.push(...rows);
+		}
+		return list;
 	},
 
 	async removeAttByField(c, fieldName, fieldValues) {

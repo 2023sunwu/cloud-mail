@@ -1,5 +1,5 @@
 <template>
-  <div class="email-container">
+  <div class="email-container" :class="{ paginated }">
     <div class="header-actions">
       <el-checkbox
           v-model="checkAll"
@@ -21,7 +21,7 @@
       </div>
 
       <div class="header-right">
-        <span class="email-count" v-if="total">{{ $t('emailCount', {total: total}) }}</span>
+        <span class="email-count" v-if="!paginated && total">{{ $t('emailCount', {total: total}) }}</span>
         <Icon v-if="showAccountIcon" class="more-icon icon" width="16" height="16" icon="akar-icons:dot-grid-fill"
               @click="changeAccountShow"/>
         <slot name="last"></slot>
@@ -127,7 +127,7 @@
           </template>
         </UseVirtualList>
       <skeletonBlock v-if="firstLoad && showFirstLoading"
-                       :rows="20"
+                       :rows="paginated ? queryParam.size : 20"
                        :showStar="showStar"
                        :accountShow="accountShow"
                        :showStatus="showStatus"
@@ -143,6 +143,16 @@
       <div class="empty" v-if="noLoading && emailList.length === 0 && !loading">
         <el-empty :image-size="isMobile ? 120 : null" :description="$t('noMessagesFound')"/>
       </div>
+    </div>
+    <div v-if="paginated" class="mail-pagination">
+      <el-select v-model="queryParam.size" :disabled="loading" @change="refreshList" class="page-size"
+                 :aria-label="t('mailPageSize')">
+        <el-option v-for="size in [10, 20, 50, 200]" :key="size" :value="size"
+                   :label="t('mailRowsPerPage', { size })" />
+      </el-select>
+      <span class="page-label">{{ t('mailCurrentPage', { page: pageNumber }) }}</span>
+      <el-button :disabled="loading || pageNumber === 1" @click="changePage(-1)">{{ t('mailPreviousPage') }}</el-button>
+      <el-button :disabled="loading || !hasNextPage" @click="changePage(1)">{{ t('mailNextPage') }}</el-button>
     </div>
     <el-dropdown
         ref="dropdownRef"
@@ -251,6 +261,7 @@ import { UseVirtualList } from '@vueuse/components'
 import { useScroll } from '@vueuse/core'
 
 const props = defineProps({
+  paginated: { type: Boolean, default: false },
   getEmailList: Function,
   emailDelete: Function,
   emailRead: Function,
@@ -343,10 +354,18 @@ const triggerRef = ref({
 })
 
 const queryParam = reactive({
-  size: 50
+  size: props.paginated ? 10 : 50
 });
 
+const pageNumber = ref(1);
+const hasNextPage = ref(false);
+let pageCursors = [0];
+let pageRequest = 0;
+let successfulPageSize = queryParam.size;
+
 defineExpose({
+  pageNumber,
+  loading,
   refreshList,
   deleteEmail,
   addItem,
@@ -418,6 +437,7 @@ watch(itemHeight, () => {
 })
 
 watch(followLoading, (isFollowLoading) => {
+  if (props.paginated) return;
   if (isFollowLoading) {
     expandList.push({
       emailId: 0,
@@ -430,6 +450,7 @@ watch(followLoading, (isFollowLoading) => {
 });
 
 watch(noLoading, (isNoLoading) => {
+  if (props.paginated) return;
   if (isNoLoading) {
     expandList.push({
       emailId: 0,
@@ -444,7 +465,7 @@ watch(noLoading, (isNoLoading) => {
 
 // 监听是否到达底部
 watch(() => arrivedState.bottom, (isBottom) => {
-  if (isBottom && !loading.value) {
+  if (!props.paginated && isBottom && !loading.value) {
     loadData();
   }
 });
@@ -718,6 +739,10 @@ function handleDelete() {
 }
 
 function deleteEmail(emailIds) {
+  if (props.paginated) {
+    refreshList();
+    return;
+  }
   emailIds.forEach(emailId => {
     emailList.forEach((item, index) => {
       if (emailId === item.emailId) {
@@ -731,6 +756,19 @@ function deleteEmail(emailIds) {
 }
 
 function addItem(email) {
+  if (props.paginated) {
+    if (loading.value || pageNumber.value !== 1 || props.timeSort) return false;
+    if (emailList.some(item => item.emailId === email.emailId)) return false;
+    handleList([email]);
+    emailList.push({ ...email, checked: false });
+    emailList.sort((a, b) => b.emailId - a.emailId);
+    if (emailList.length > queryParam.size) {
+      emailList.length = queryParam.size;
+      hasNextPage.value = true;
+    }
+    if (email.emailId > (latestEmail.value?.emailId ?? 0)) latestEmail.value = email;
+    return true;
+  }
 
   const existIndex = emailList.findIndex(item => item.emailId === email.emailId)
 
@@ -814,7 +852,50 @@ function jumpDetails(email) {
 }
 
 
+async function fetchPage(cursor, targetPage, reset = false) {
+  const request = ++pageRequest;
+  const size = queryParam.size;
+  loading.value = true;
+  checkAll.value = false;
+  isIndeterminate.value = false;
+  try {
+    const data = await props.getEmailList(cursor, size);
+    if (request !== pageRequest) return;
+    const rows = data.list.map(item => ({ ...item, checked: false }));
+    handleList(rows);
+    emailList.splice(0, emailList.length, ...rows);
+    expandList.length = 0;
+    if (reset) pageCursors = [0];
+    pageNumber.value = targetPage;
+    successfulPageSize = size;
+    hasNextPage.value = data.hasMore === true;
+    noLoading.value = !hasNextPage.value;
+    latestEmail.value = data.latestEmail;
+    scrollTop = 0;
+    await nextTick();
+    scrollbarRef.value?.scrollTo(0);
+  } catch (error) {
+    if (request === pageRequest) queryParam.size = successfulPageSize;
+    console.error(error);
+  } finally {
+    if (request === pageRequest) {
+      loading.value = false;
+      firstLoad.value = false;
+    }
+  }
+}
+
+function changePage(direction) {
+  if (loading.value) return;
+  const target = pageNumber.value + direction;
+  if (target < 1 || (direction > 0 && !hasNextPage.value)) return;
+  if (direction > 0) pageCursors[target - 1] = emailList.at(-1)?.emailId || 0;
+  fetchPage(pageCursors[target - 1], target);
+}
+
 function getEmailList(refresh = false) {
+  if (props.paginated) return fetchPage(refresh ? 0 : pageCursors[pageNumber.value - 1], refresh ? 1 : pageNumber.value, refresh);
+
 
   if (reqLock) return;
 
@@ -915,6 +996,7 @@ function refreshList() {
 }
 
 function loadData() {
+  if (props.paginated) return;
   getEmailList()
 }
 
@@ -929,6 +1011,24 @@ function loadData() {
   color: var(--el-text-color-primary);
   overflow: hidden;
   height: 100%;
+}
+
+.email-container.paginated { grid-template-rows: auto minmax(0, 1fr) auto; }
+.mail-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  background: var(--el-bg-color);
+  .page-size { width: 125px; }
+  .page-label { color: var(--el-text-color-secondary); white-space: nowrap; }
+  .el-button + .el-button { margin-left: 0; }
+}
+@media (max-width: 600px) {
+  .mail-pagination { gap: 6px; padding: 10px 8px; flex-wrap: wrap; }
+  .mail-pagination .page-size { width: 110px; }
 }
 
 .scroll {

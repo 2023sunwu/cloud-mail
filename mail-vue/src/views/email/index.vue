@@ -1,5 +1,5 @@
 <template>
-  <emailScroll ref="scroll"
+  <emailScroll paginated ref="scroll"
                :cancel-success="cancelStar"
                :star-success="addStar"
                :getEmailList="getEmailList"
@@ -79,11 +79,13 @@ async function latest() {
   while (true) {
 
     let autoRefresh = settingStore.settings.autoRefresh;
-    await sleep(autoRefresh > 1 ? autoRefresh * 1000 : 3000);
+    await sleep(autoRefresh > 1 ? Math.max(autoRefresh, 60) * 1000 : 3000);
 
     if (route.name !== 'email') {
       continue;
     }
+
+    if (document.hidden || scroll.value?.loading || scroll.value?.pageNumber !== 1) continue;
 
     const latestId = scroll.value.latestEmail?.emailId
 
@@ -122,7 +124,7 @@ async function latest() {
 
         }
       } catch (e) {
-        if (e.code === 401 || e.code === 403) {
+        if (e.code === 401 || e.code === 403 || /D1_ERROR|daily.*limit|每日.*限制|每日.*额度/i.test(e.message || '')) {
           settingStore.settings.autoRefresh = 0;
         }
         console.error(e)
@@ -142,7 +144,7 @@ function cancelStar(email) {
 function getEmailList(emailId, size) {
   const accountId =  accountStore.currentAccountId;
   const allReceive = accountStore.currentAccount.allReceive;
-  return emailList(accountId, allReceive, emailId, params.timeSort, size, 0).then(data => {
+  return emailList(accountId, allReceive, emailId, params.timeSort, size, 0, true).then(data => {
     data.latestEmail.reqAccountId = accountId;
     data.latestEmail.allReceive = allReceive;
     return data;

@@ -1,4 +1,10 @@
 const en = {
+    mailPageSize: 'Page size',
+    mailRowsPerPage: '{size} / page',
+    mailCurrentPage: 'Page {page}',
+    mailPreviousPage: 'Previous',
+    mailNextPage: 'Next',
+
     inbox: 'Inbox',
     drafts: 'Drafts',
     sent: 'Sent',

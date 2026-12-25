@@ -29,15 +29,14 @@ const emailService = {
 
 		let { emailId, type, accountId, size, timeSort, allReceive } = params;
 
-		size = Number(size);
+		const paginated = String(params.paginated) === '1';
+		const firstPage = !Number(emailId);
+		size = Math.min(paginated ? 200 : 50, Math.max(1, Math.trunc(Number(size)) || 10));
 		emailId = Number(emailId);
 		timeSort = Number(timeSort);
 		accountId = Number(accountId);
 		allReceive = Number(allReceive);
 
-		if (size > 50) {
-			size = 50;
-		}
 
 		if (!emailId) {
 
@@ -87,9 +86,9 @@ const emailService = {
 			query.orderBy(desc(email.emailId));
 		}
 
-		const listQuery = query.limit(size).all();
+		const listQuery = query.limit(size + (paginated ? 1 : 0)).all();
 
-		const totalQuery = orm(c).select({ total: count() }).from(email)
+		const totalQuery = paginated ? Promise.resolve({ total: null }) : orm(c).select({ total: count() }).from(email)
 			.leftJoin(
 				account,
 				eq(account.accountId, email.accountId)
@@ -104,7 +103,7 @@ const emailService = {
 				)
 		).get();
 
-		const latestEmailQuery = orm(c).select().from(email).where(
+		const latestEmailQuery = paginated && !firstPage ? Promise.resolve(null) : orm(c).select().from(email).where(
 			and(
 				allReceive ? eq(1,1) : eq(email.accountId, accountId),
 				eq(email.userId, userId),
@@ -121,6 +120,8 @@ const emailService = {
 		}));
 
 
+		const hasMore = paginated && list.length > size;
+		if (hasMore) list = list.slice(0, size);
 		await this.emailAddAtt(c, list);
 
 		if (!latestEmail) {
@@ -131,7 +132,7 @@ const emailService = {
 			}
 		}
 
-		return { list, total: totalRow.total, latestEmail };
+		return { list, total: totalRow.total, latestEmail, hasMore };
 	},
 
 	async delete(c, params, userId) {
@@ -773,14 +774,13 @@ const emailService = {
 
 		let { emailId, size, name, subject, accountEmail, userEmail, type, timeSort } = params;
 
-		size = Number(size);
+		const paginated = String(params.paginated) === '1';
+		const firstPage = !Number(emailId);
+		size = Math.min(paginated ? 200 : 50, Math.max(1, Math.trunc(Number(size)) || 10));
 
 		emailId = Number(emailId);
 		timeSort = Number(timeSort);
 
-		if (size > 50) {
-			size = 50;
-		}
 
 		if (!emailId) {
 
@@ -857,9 +857,9 @@ const emailService = {
 			query.orderBy(desc(email.emailId));
 		}
 
-		const listQuery = await query.limit(size).all();
-		const totalQuery = await queryCount.get();
-		const latestEmailQuery = await orm(c).select().from(email)
+		const listQuery = query.limit(size + (paginated ? 1 : 0)).all();
+		const totalQuery = paginated ? Promise.resolve({ total: null }) : queryCount.get();
+		const latestEmailQuery = paginated && !firstPage ? Promise.resolve(null) : orm(c).select().from(email)
 			.where(and(
 				eq(email.type, emailConst.type.RECEIVE),
 				ne(email.status, emailConst.status.SAVING)
@@ -868,6 +868,8 @@ const emailService = {
 
 		let [list, totalRow, latestEmail] = await Promise.all([listQuery, totalQuery, latestEmailQuery]);
 
+		const hasMore = paginated && list.length > size;
+		if (hasMore) list = list.slice(0, size);
 		await this.emailAddAtt(c, list);
 
 		if (!latestEmail) {
@@ -878,7 +880,7 @@ const emailService = {
 			}
 		}
 
-		return { list: list, total: totalRow.total, latestEmail };
+		return { list: list, total: totalRow.total, latestEmail, hasMore };
 	},
 
 	async allEmailLatest(c, params) {

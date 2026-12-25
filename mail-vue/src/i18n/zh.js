@@ -1,4 +1,10 @@
 const zh = {
+    mailPageSize: '每页条数',
+    mailRowsPerPage: '{size} 条/页',
+    mailCurrentPage: '第 {page} 页',
+    mailPreviousPage: '上一页',
+    mailNextPage: '下一页',
+
     inbox: '收件箱',
     drafts: '草稿箱',
     sent: '已发送',
