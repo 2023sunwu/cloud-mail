@@ -13,7 +13,7 @@ function fixture(email, allowed = true, validToken = true, route = '/allEmail/li
     }, set() {} };
     new Function('BizError', 'constant', 'jwtUtils', 'KvConst', 'dayjs', 'userService', 'permService', 't', 'app', source)(
         BizError, { TOKEN_HEADER: 'Authorization' }, { verifyToken: async () => validToken ? { userId: 2, token: 'valid' } : null },
-        { AUTH_INFO: 'auth:' }, dayjs, {}, { userPermKeys: async () => { queries++; return allowed ? ['all-email:query', 'email:delete'] : []; } }, x => x,
+        { AUTH_INFO: 'auth:' }, dayjs, {}, { userPermKeys: async () => { queries++; return allowed ? ['all-email:query', 'email:delete', 'account:add'] : []; } }, x => x,
         { use: (route, handler) => { middleware = handler; } }
     );
     return { run: () => middleware(context, async () => { passed++; }), queries: () => queries, passed: () => passed };
@@ -38,4 +38,9 @@ test('inbox clear requires delete permission and does not grant all-mail clear',
     const denied = fixture('member@example.com', false, true, '/email/clear');
     await assert.rejects(denied.run(), e => e.code === 403);
     await assert.rejects(fixture('member@example.com', true, true, '/allEmail/clear').run(), e => e.code === 403);
+});
+
+test('batch mailbox creation requires the same permission as single creation', async () => {
+    await fixture('member@example.com', true, true, '/account/addBatch').run();
+    await assert.rejects(fixture('member@example.com', false, true, '/account/addBatch').run(), e => e.code === 403);
 });

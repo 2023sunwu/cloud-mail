@@ -1,3 +1,4 @@
+import accountBatchService from '../service/account-batch-service';
 import app from '../hono/hono';
 import accountService from '../service/account-service';
 import result from '../model/result';
@@ -31,4 +32,9 @@ app.put('/account/setAllReceive', async (c) => {
 app.put('/account/setAsTop', async (c) => {
 	await accountService.setAsTop(c, await c.req.json(), userContext.getUserId(c));
 	return c.json(result.ok());
+});
+
+app.post('/account/addBatch', async (c) => {
+    const data = await accountBatchService.add(c, await c.req.json(), userContext.getUserId(c));
+    return c.json(result.ok(data));
 });

@@ -1,4 +1,16 @@
 const en = {
+    accountAddSingle: 'Single',
+    accountAddBatch: 'Batch',
+    accountBatchPrefix: 'Prefix, e.g. evan',
+    accountBatchStart: 'Start number',
+    accountBatchCount: 'Quantity',
+    accountBatchDigits: 'Number width',
+    accountBatchPreview: 'Preview',
+    accountBatchHint: 'Up to 200 per batch. Number width adds leading zeros. Existing addresses are skipped.',
+    accountBatchCreate: 'Create {count} mailboxes',
+    accountBatchResult: 'Created {created} mailboxes; skipped {skipped} existing addresses',
+    accountBatchInvalid: 'Check the prefix and numbering. Create 1–200 mailboxes per batch.',
+
     mailQuickSearchPlaceholder: 'Search email addresses',
     analysisCacheLabel: 'Cached',
     analysisCachedAt: 'Statistics updated {time} (cached to reduce database reads)',

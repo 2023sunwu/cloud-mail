@@ -169,7 +169,17 @@ const accountService = {
 	},
 
 	async insert(c, params) {
-		await orm(c).insert(account).values({ ...params }).returning();
+		try {
+			await orm(c).insert(account).values({ ...params }).returning();
+		} catch (error) {
+			if (/unique constraint/i.test(error.message)) {
+				// Registration creates a user before its mailbox. Remove only an unbound new user on a naming race.
+				await c.env.db.prepare('DELETE FROM user WHERE user_id = ? AND NOT EXISTS (SELECT 1 FROM account WHERE user_id = ?)')
+					.bind(params.userId, params.userId).run();
+				throw new BizError(t('isRegAccount'));
+			}
+			throw error;
+		}
 	},
 
 	async insertList(c, list) {

@@ -87,14 +87,21 @@
       </div>
 
     </el-scrollbar>
-    <el-dialog v-model="showAdd" :title="$t('addAccount')">
+    <el-dialog v-model="showAdd" :title="$t('addAccount')" :close-on-click-modal="!addLoading"
+               :close-on-press-escape="!addLoading" :show-close="!addLoading">
+      <el-radio-group v-model="addMode" class="account-add-mode" :disabled="addLoading">
+        <el-radio-button value="single">{{ $t('accountAddSingle') }}</el-radio-button>
+        <el-radio-button value="batch">{{ $t('accountAddBatch') }}</el-radio-button>
+      </el-radio-group>
       <div class="container">
-        <el-input v-model="addForm.email" ref="addRef" type="text" :placeholder="$t('emailAccount')" autocomplete="off">
+        <el-input v-model="addForm.email" ref="addRef" type="text" :placeholder="$t(addMode === 'batch' ? 'accountBatchPrefix' : 'emailAccount')"
+                  :disabled="addLoading" autocomplete="off">
           <template #append>
             <div @click.stop="openSelect">
               <el-select
                   ref="mySelect"
                   v-model="addForm.suffix"
+                  :disabled="addLoading"
                   :placeholder="$t('select')"
                   class="select"
               >
@@ -112,8 +119,21 @@
             </div>
           </template>
         </el-input>
+        <template v-if="addMode === 'batch'">
+          <div class="batch-account-fields">
+            <label>{{ $t('accountBatchStart') }}<el-input-number v-model="batchForm.start" :min="0" :max="99999999" :precision="0" controls-position="right" :disabled="addLoading" /></label>
+            <label>{{ $t('accountBatchCount') }}<el-input-number v-model="batchForm.count" :min="1" :max="200" :precision="0" controls-position="right" :disabled="addLoading" /></label>
+            <label>{{ $t('accountBatchDigits') }}<el-input-number v-model="batchForm.digits" :min="0" :max="8" :precision="0" controls-position="right" :disabled="addLoading" /></label>
+          </div>
+          <div class="batch-account-preview">
+            <span>{{ $t('accountBatchPreview') }}</span>
+            <strong>{{ batchPreview.first }}</strong>
+            <strong v-if="batchForm.count > 1">{{ $t('to') }} {{ batchPreview.last }}</strong>
+            <small>{{ $t('accountBatchHint') }}</small>
+          </div>
+        </template>
         <el-button class="btn" type="primary" @click="submit" :loading="addLoading"
-        >{{ $t('add') }}
+        >{{ addMode === 'batch' ? $t('accountBatchCreate', {count:batchForm.count || 0}) : $t('add') }}
         </el-button>
       </div>
       <div
@@ -143,6 +163,7 @@ import {computed, nextTick, reactive, ref, watch} from "vue";
 import {
   accountList,
   accountAdd,
+  accountAddBatch,
   accountDelete,
   accountSetName,
   accountSetAllReceive,
@@ -182,10 +203,24 @@ const botJsError = ref(false)
 let verifyToken = ''
 let verifyErrorCount = 0
 let first = true
+let accountListRequest = 0
 const addForm = reactive({
   email: '',
   suffix: settingStore.domainList[0]
 })
+const addMode = ref('single');
+const batchForm = reactive({start:1, count:10, digits:3});
+const batchPreview = computed(() => {
+  const prefix = addForm.email.trim() || 'evan';
+  const start = Number(batchForm.start) || 0;
+  const count = Number(batchForm.count) || 1;
+  const digits = Number(batchForm.digits) || 0;
+  return {first:prefix + String(start).padStart(digits,'0') + (addForm.suffix || ''),
+    last:prefix + String(start + count - 1).padStart(digits,'0') + (addForm.suffix || '')};
+});
+watch(addMode, mode => {
+  if (mode === 'batch' && !addForm.email) addForm.email = userStore.user.email?.split('@')[0] || '';
+});
 let skeletonRows = 10
 const queryParams = {
   size: 30
@@ -336,9 +371,7 @@ function remove(account) {
 }
 
 function refresh() {
-  if (loading.value) {
-    return
-  }
+  accountListRequest++;
   loading.value = false
   followLoading.value = false
   noLoading.value = false
@@ -357,6 +390,7 @@ function changeAccount(account) {
 
 function add() {
   addForm.suffix = addForm.suffix || settingStore.domainList[0]
+  if (addMode.value === 'batch' && !addForm.email) addForm.email = userStore.user.email?.split('@')[0] || '';
   showAdd.value = true
   setTimeout(() => {
     addRef.value.focus()
@@ -405,6 +439,7 @@ function getAccountList() {
     followLoading.value = true
   }
 
+  const request = ++accountListRequest;
   let start = Date.now();
 
   const accountId = accounts.length > 0 ? accounts.at(-1).accountId : 0;
@@ -418,11 +453,15 @@ function getAccountList() {
       await sleep(300 - duration)
     }
 
+    if (request !== accountListRequest) return;
+
     if (list.length < queryParams.size) {
       noLoading.value = true
     }
     if (accounts.length === 0) {
-      accountStore.currentAccount = list[0]
+      const selected = list.find(item => item.accountId === accountStore.currentAccountId);
+      if (selected) accountStore.currentAccount = selected;
+      else if (!accountStore.currentAccountId && list[0]) changeAccount(list[0]);
     }
 
     accounts.push(...list)
@@ -431,13 +470,45 @@ function getAccountList() {
     followLoading.value = false
     first = false
   }).catch(() => {
+    if (request !== accountListRequest) return;
     loading.value = false
     followLoading.value = false
   })
 }
 
 
+function ensureAddVerification() {
+  if (!verifyToken && (verifyShow.value || settingStore.settings.addEmailVerify === 0 || (settingStore.settings.addEmailVerify === 2 && settingStore.settings.addVerifyOpen))) {
+    if (!verifyShow.value) {
+      verifyShow.value = true
+      nextTick(() => {
+        if (!turnstileId) {
+          try {
+            turnstileId = window.turnstile.render('.add-email-turnstile')
+          } catch (e) {
+            botJsError.value = true
+            console.log('人机验证js加载失败')
+          }
+        } else {
+          window.turnstile.reset(turnstileId)
+        }
+      })
+    } else if (!botJsError.value) {
+      ElMessage({
+        message: t('botVerifyMsg'),
+        type: "error",
+        plain: true
+      })
+    }
+    return false;
+  }
+
+  return true;
+}
+
 function submit() {
+  if (addLoading.value) return;
+  if (addMode.value === 'batch') return submitBatch();
 
   if (!addForm.email) {
     ElMessage({
@@ -466,30 +537,7 @@ function submit() {
     return
   }
 
-  if (!verifyToken && (settingStore.settings.addEmailVerify === 0 || (settingStore.settings.addEmailVerify === 2 && settingStore.settings.addVerifyOpen))) {
-    if (!verifyShow.value) {
-      verifyShow.value = true
-      nextTick(() => {
-        if (!turnstileId) {
-          try {
-            turnstileId = window.turnstile.render('.add-email-turnstile')
-          } catch (e) {
-            botJsError.value = true
-            console.log('人机验证js加载失败')
-          }
-        } else {
-          window.turnstile.reset('.add-email-turnstile')
-        }
-      })
-    } else if (!botJsError.value) {
-      ElMessage({
-        message: t('botVerifyMsg'),
-        type: "error",
-        plain: true
-      })
-    }
-    return;
-  }
+  if (!ensureAddVerification()) return;
 
   addLoading.value = true
   accountAdd(addForm.email + addForm.suffix, verifyToken).then(account => {
@@ -520,6 +568,45 @@ function submit() {
     }
     addLoading.value = false
   })
+}
+async function submitBatch() {
+  const {start,count,digits} = batchForm;
+  if (!addForm.email.trim() || !Number.isInteger(start) || !Number.isInteger(count) || !Number.isInteger(digits)
+      || start < 0 || count < 1 || count > 200 || digits < 0 || digits > 8 || start + count - 1 > 99999999
+      || !isEmail(batchPreview.value.first) || !isEmail(batchPreview.value.last)
+      || batchPreview.value.last.indexOf('@') > 64) {
+    ElMessage({message:t('accountBatchInvalid'),type:'warning',plain:true});
+    return;
+  }
+  if (!ensureAddVerification()) return;
+  addLoading.value = true;
+  try {
+    const result = await accountAddBatch({prefix:addForm.email.trim(),domain:addForm.suffix,
+      start,count,digits,token:verifyToken});
+    settingStore.settings.addVerifyOpen = result.addVerifyOpen;
+    showAdd.value = false;
+    addForm.email = '';
+    verifyToken = '';
+    verifyShow.value = false;
+    if (result.created > 0) { refresh(); userStore.refreshUserInfo(); }
+    ElMessage({message:t('accountBatchResult',result),type:result.created > 0 ? 'success' : 'info',plain:true,duration:5000});
+  } catch (res) {
+    if (res.code === 400) {
+      verifyToken = '';
+      verifyShow.value = false;
+      ensureAddVerificationRequired();
+    }
+  } finally { addLoading.value = false; }
+}
+
+function ensureAddVerificationRequired() {
+  verifyShow.value = true;
+  nextTick(() => {
+    try {
+      if (turnstileId) window.turnstile.reset(turnstileId);
+      else turnstileId = window.turnstile.render('.add-email-turnstile');
+    } catch { botJsError.value = true; }
+  });
 }
 </script>
 <style>
@@ -677,6 +764,20 @@ path[fill="#ffdda1"] {
     margin-right: 20px !important;
     margin-left: 20px !important;
   }
+}
+
+.account-add-mode { display: flex; margin-bottom: 16px; }
+.batch-account-fields {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 16px;
+  label { display: flex; flex-direction: column; gap: 7px; color: var(--el-text-color-secondary); font-size: 12px; }
+  .el-input-number { width: 100%; }
+}
+.batch-account-preview {
+  display: flex; flex-direction: column; gap: 5px; margin-top: 14px; padding: 11px 12px;
+  border: 1px solid var(--el-border-color-lighter); border-radius: 7px; background: var(--el-fill-color-light);
+  span, small { color: var(--el-text-color-secondary); font-size: 12px; }
+  strong { color: var(--el-text-color-primary); font-size: 13px; font-weight: 500; overflow-wrap: anywhere; }
+  small { margin-top: 3px; line-height: 1.5; }
 }
 
 .select {

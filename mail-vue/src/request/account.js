@@ -23,3 +23,6 @@ export function accountSetAllReceive(accountId) {
 export function accountSetAsTop(accountId) {
     return http.put('/account/setAsTop', {accountId})
 }
+export function accountAddBatch(params) {
+    return http.post('/account/addBatch', params, {timeout:60000})
+}

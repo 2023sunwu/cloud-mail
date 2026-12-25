@@ -1,4 +1,16 @@
 const zh = {
+    accountAddSingle: '单个添加',
+    accountAddBatch: '批量创建',
+    accountBatchPrefix: '邮箱前缀，例如 evan',
+    accountBatchStart: '起始编号',
+    accountBatchCount: '创建数量',
+    accountBatchDigits: '编号位数',
+    accountBatchPreview: '生成预览',
+    accountBatchHint: '单次最多200个；编号位数用于补零，已有邮箱自动跳过。',
+    accountBatchCreate: '创建 {count} 个邮箱',
+    accountBatchResult: '已创建 {created} 个邮箱，跳过 {skipped} 个已有邮箱',
+    accountBatchInvalid: '请检查前缀和编号范围，单次可创建1–200个邮箱',
+
     mailQuickSearchPlaceholder: '搜索邮箱地址',
     analysisCacheLabel: '缓存',
     analysisCachedAt: '统计更新时间：{time}（使用缓存减少数据库读取）',

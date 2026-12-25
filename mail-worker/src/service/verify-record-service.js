@@ -68,7 +68,7 @@ const verifyRecordService = {
 		}
 	},
 
-	async increaseAddCount(c) {
+	async increaseAddCount(c, amount = 1) {
 
 		const ip = reqUtils.getIp(c)
 
@@ -78,10 +78,10 @@ const verifyRecordService = {
 		if (row) {
 			return orm(c).update(verifyRecord).set({
 				count: sql`${verifyRecord.count}
-		+ 1`, updateTime: now
+		+ ${amount}`, updateTime: now
 			}).where(and(eq(verifyRecord.ip, ip),eq(verifyRecord.type,verifyRecordType.ADD))).returning().get();
 		} else {
-			return orm(c).insert(verifyRecord).values({ip, type: verifyRecordType.ADD}).returning().get();
+			return orm(c).insert(verifyRecord).values({ip, count: amount, type: verifyRecordType.ADD}).returning().get();
 		}
 	}
 
